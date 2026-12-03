@@ -1,2 +1,7 @@
 node_modules/
 19feb.txt
+.env
+3dec.txt
+
+# Keep the template file tracked in Git
+!.env.example

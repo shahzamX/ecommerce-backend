@@ -1,17 +1,19 @@
+const path = require("path");
 const createError = require("../../errors/createError");
 const jwt = require('jsonwebtoken');
-const { createUser ,findUserByEmail ,addRefreshToken,getRefreshTokenId} = require('./auth.utility.js');
+const { createUser, findUserByEmail, addRefreshToken, getRefreshTokenId, findUserById } = require('./auth.utility.js');
 const pool = require('../../config/db.js')
 
-const { ACCESS_TOKEN_SECRET, REFRESH_TOKEN_SECRET } = require("../../config/env.js")
+// const { process.env.ACCESS_TOKEN_SECRET, process.env.REFRESH_TOKEN_SECRET } = require("../../config/env.js")
 const bcrypt = require('bcrypt');
 
+require('dotenv').config({ path: path.resolve(__dirname, "../../../.env") })
 
 
 const crypto = require("crypto");
 
 
-const loginUser = async (email, password,userAgent) => {
+const loginUser = async (email, password, userAgent) => {
     // const dummyUser = {
     //     id: 201601,
     //     email: "admin@test.com",
@@ -20,7 +22,8 @@ const loginUser = async (email, password,userAgent) => {
     // };
 
 
-     const result = await findUserByEmail(email);
+    const result = await findUserByEmail(email);
+    // console.log(result)
     let user1 = result.rows[0];
     if (result.rowCount === 0) {
         throw createError(404, "user not found");
@@ -47,19 +50,21 @@ const loginUser = async (email, password,userAgent) => {
     }
 
 
-    const accessToken = jwt.sign(accessPayload, ACCESS_TOKEN_SECRET, { expiresIn: '15m' });
-    const refreshToken = jwt.sign(refreshPayload, REFRESH_TOKEN_SECRET, { expiresIn: '7d' });
+    const accessToken = jwt.sign(accessPayload, process.env.ACCESS_TOKEN_SECRET, { expiresIn: '15m' });
+    const refreshToken = jwt.sign(refreshPayload, process.env.REFRESH_TOKEN_SECRET, { expiresIn: '7d' });
     // we will sore this refresh token to db
     const expires_at = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    let hashedRefreshToken =crypto
+    let hashedRefreshToken = crypto
         .createHash("sha256")
         .update(refreshToken)
         .digest("hex");
-    
-    let sessionId  = await  addRefreshToken(user1.id,hashedRefreshToken,userAgent,expires_at);
 
+    let sessionId = await addRefreshToken(user1.id, hashedRefreshToken, userAgent, expires_at);
+
+    console.log(user1["email"])
+    let ReturnEmail = user1.email;
     return {
-        user1,
+        ReturnEmail,
         accessToken,
         refreshToken
     };
@@ -69,7 +74,7 @@ const loginUser = async (email, password,userAgent) => {
 
 const verifyRefresh = (token) => {
     try {
-        let decoded =  jwt.verify(token, REFRESH_TOKEN_SECRET);
+        let decoded = jwt.verify(token, process.env.REFRESH_TOKEN_SECRET);
         return decoded;
 
     } catch (error) {
@@ -81,27 +86,29 @@ const verifyRefresh = (token) => {
 
 }
 
-const findRefreshToken = async(refreshToken)=>{
-    let refreshTokenHash=crypto
+const findRefreshToken = async (refreshToken) => {
+    let refreshTokenHash = crypto
         .createHash("sha256")
         .update(refreshToken)
         .digest("hex");
-        console.log("findref top")
-     let result = await getRefreshTokenId(refreshTokenHash);
-             console.log("findref bottom");
+    console.log("findref top")
+    let result = await getRefreshTokenId(refreshTokenHash);
+    console.log("findref bottom");
 
-     return result;
-    }
+    return result;
+}
 
-const newToken =async (id) => {
+const newToken = async (id) => {
 
+    let user = await findUserById(id);
+    let role = user.rows[0].role;
     let accessPayload = {
         sub: id,
-        role: "user",
+        role: role,
         tokenType: "access",
 
     }
-    const accessToken = jwt.sign(accessPayload, ACCESS_TOKEN_SECRET, { expiresIn: '15m' });
+    const accessToken = jwt.sign(accessPayload, process.env.ACCESS_TOKEN_SECRET, { expiresIn: '15m' });
     return accessToken;
 }
 
@@ -110,15 +117,16 @@ const newToken =async (id) => {
 
 const registerUser = async (email, password, role) => {
 
-    const result = await findUserByEmail (email);
-    
-    if(result.rowCount !==0){
-        throw createError(409,"email is already registered")
+    const result = await findUserByEmail(email);
+    console.log(result)
+    if (result.rowCount !== 0) {
+        console.log("no user found ")
+        throw createError(409, "email is already registered")
     }
 
 
     const saltRounds = 10;
-    let  hashedPassword = await bcrypt.hash(password, saltRounds);
+    let hashedPassword = await bcrypt.hash(password, saltRounds);
 
     let user = await createUser(email, hashedPassword, role);
     return user.rows[0];
@@ -126,4 +134,4 @@ const registerUser = async (email, password, role) => {
 }
 
 
-module.exports = { loginUser, verifyRefresh, registerUser,findRefreshToken,newToken };
+module.exports = { loginUser, verifyRefresh, registerUser, findRefreshToken, newToken };

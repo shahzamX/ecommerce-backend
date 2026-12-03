@@ -3,16 +3,17 @@ const app = express();
 app.use(express.json());
 const errorMiddleware = require("./middleware/error.middleware.js");
 const createError = require('./errors/createError');
-const  authRoutes = require("./modules/auth/auth.routes.js");
+const authRoutes = require("./modules/auth/auth.routes.js");
 const { authCheck } = require('./middleware/auth.middleware.js');
 
 const productRoutes = require("./modules/products/product.routes.js");
+const cartRoutes = require("./modules/cart/cart.routes.js")
 
-app.get("/health",(req,res)=>{
-    
+app.get("/health", (req, res) => {
+
     res.status(200).json({
-        status:"ok",
-        message:"server running",
+        status: "ok",
+        message: "server running",
     })
 })
 
@@ -23,9 +24,9 @@ app.get("/me", authCheck, (req, res) => {
     });
 });
 
-const handler404 = (req,res,next)=>{
-    
-    next(createError(404,"ROute not found "));
+const handler404 = (req, res, next) => {
+
+    next(createError(404, "ROute not found "));
     return;
 }
 
@@ -40,16 +41,17 @@ const handler404 = (req,res,next)=>{
 //         let err = new Error("user not found");
 //         err.status = 404;
 //         return next(err);
-        
+
 //         // or call hadle404();
 //     }
-    
+
 // })
 
 app.use("/api/products", productRoutes);
-app.use("/api/auth",authRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api/cart", cartRoutes)
 
 app.use(handler404);
 app.use(errorMiddleware);
 
-module.exports = {app};
+module.exports = { app };

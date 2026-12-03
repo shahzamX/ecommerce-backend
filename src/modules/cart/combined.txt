@@ -1,0 +1,308 @@
+const { cartItemSchema, itemQuantitySchema } = require("./cart.validation");
+const service = require("./cart.service");
+
+const addItemToCart = async (req, res, next) => {
+
+    try {
+        let data = cartItemSchema.parse(req.body);
+        let cartItem = await service.addItemToCart(req.user.id, data.productId, data.quantity);
+        return res.status(201).json(
+            {
+                "message": "Item added to cart",
+                "data": {
+                    "product_id": cartItem.product_id,
+                    "quantity": cartItem.quantity
+                }
+            }
+        )
+
+
+    } catch (error) {
+        next(error)
+    }
+}
+
+
+const getCart = async (req, res, next) => {
+    try {
+        let cart = await service.getCart(req.user.id);
+        return res.status(200).json(cart)
+    } catch (error) {
+        next(error)
+
+    }
+}
+
+//change item quantity
+const updateItemQuantity = async (req, res, next) => {
+
+    try {
+        let { productId } = req.params
+        let { quantity } = itemQuantitySchema.parse(req.body);
+        let updatedItem = await service.updateItemQuantity(req.user.id, productId, quantity);
+        res.status(200).json(updatedItem);
+
+
+
+    } catch (error) {
+        next(error)
+
+    }
+}
+
+const removeItemfromCart = async (req, res, next) => {
+    try {
+        let { productId } = req.params;
+        let deletedItem = await service.removeItemfromCart(req.user.id, productId);
+        res.status(200).json(deletedItem);
+
+    } catch (error) {
+        next(error)
+    }
+}
+
+const clearCart = async (req, res, next) => {
+    try {
+        let clearedCart = await service.clearCart(req.user.id);
+        res.status(200).json({
+            message: "cleared cart"
+        })
+    } catch (error) {
+        next(error)
+    }
+}
+
+module.exports = {
+    addItemToCart,
+    getCart,
+    updateItemQuantity,
+    removeItemfromCart,
+    clearCart
+}
+
+const pool = require("../../config/db.js");
+
+const getCartItem = async (cartId, productId) => {
+    let result = await pool.query(
+        "SELECT * FROM cart_items WHERE cart_id=$1 AND product_id= $2",
+        [cartId, productId])
+    return result.rows[0];
+}
+
+const getAllCartItem = async (cartId) => {
+    let result = await pool.query(
+        ` SELECT ci.id, ci.product_id, ci.quantity, p.name, p.price, p.stock
+        FROM cart_items ci 
+        JOIN products p ON ci.product_id = p.id 
+        WHERE ci.cart_id = $1`,
+        [cartId])
+    return result.rows || null;
+
+
+}
+
+const addItemToCart = async (cartId, productId, quantity) => {
+    let result = await pool.query(
+        "INSERT INTO cart_items(cart_id,product_id,quantity) VALUES($1,$2,$3) RETURNING *",
+
+        [cartId, productId, quantity]
+    );
+    return result.rows[0] || null;
+}
+
+const updateItemQuantity = async (cartId, productId, quantity) => {
+
+    let result = await pool.query("UPDATE cart_items SET quantity = $1 ,updated_at = NOW()  WHERE cart_id=$2 AND product_id=$3 RETURNING *",
+        [quantity, cartId, productId])
+    return result.rows[0] || null;
+}
+
+const getCartId = async (userId) => {
+    let result = await pool.query(
+        "SELECT * FROM carts WHERE user_id=$1",
+        [userId]
+    )
+
+
+
+    return result.rows[0] || null;
+}
+
+const createCart = async (userId) => {
+    let result = await pool.query(
+        "INSERT INTO carts(user_id,created_at ) VALUES($1,NOW()) RETURNING *",
+        [userId])
+    return result.rows[0];
+}
+const removeItemfromCart = async (cartId, productId,) => {
+    let result = await pool.query(
+        "DELETE FROM cart_items WHERE cart_id=$1 AND product_id=$2 RETURNING * ",
+        [cartId, productId]
+    )
+    return result.rows[0] || null;
+}
+
+const clearCart = async (cartId) => {
+    let result = await pool.query(
+        "DELETE  FROM cart_items WHERE cart_id=$1 RETURNING * ",
+        [cartId]
+    )
+    return result.rows || null;
+}
+module.exports = {
+    addItemToCart,
+    updateItemQuantity,
+    getCartItem,
+    createCart,
+    getCartId,
+    getAllCartItem,
+    removeItemfromCart,
+    clearCart
+}
+const express = require("express");
+const { authCheck } = require("../../middleware/auth.middleware.js");
+const { updateItemQuantity, removeItemfromCart, clearCart, getCart, addItemToCart } = require("./cart.controller.js");
+const router = express.Router();
+//add products to carts
+router.post("/items", authCheck, addItemToCart);
+// retreve users cart
+router.get("/", authCheck, getCart)
+// change items quanity
+router.patch("/:productId", authCheck, updateItemQuantity)
+//remove an item
+router.delete('/:productId', authCheck, removeItemfromCart)
+//clear entire cart
+router.delete("/", authCheck, clearCart)
+
+module.exports = { router }
+const createError = require("../../errors/createError");
+const productRepository = require("../products/product.repository");
+const cartRepository = require("./cart.repository");
+
+const addItemToCart = async (userId, productId, quantity) => {
+    // 1. Find the user's cart or create one
+    const product = await productRepository.getProductById(productId);
+    if (!product || !product.is_active) {
+        throw createError(404, "product not available")
+    }
+    let cart = await cartRepository.getCartId(userId);
+
+    if (!cart) {
+        cart = await cartRepository.createCart(userId);
+    }
+
+    const cartId = cart.id
+
+    // 2. Retrieve the product
+
+
+    // 3. Check whether the product already exists in the cart
+    const cartItem = await cartRepository.getCartItem(
+        cartId,
+        productId
+    );
+
+    // 4. Calculate the final quantity
+    const existingQuantity = cartItem ? cartItem.quantity : 0;
+    const finalQuantity = existingQuantity + quantity;
+
+    // 5. Validate stock
+    if (finalQuantity > product.stock) {
+        throw createError(409, "Insufficient stock");
+
+    }
+
+    // 6. Update existing item or insert a new item
+    if (cartItem) {
+        return await cartRepository.updateItemQuantity(
+            cartId,
+            productId,
+            finalQuantity
+        );
+    }
+
+    return await cartRepository.addItemToCart(
+        cartId,
+        productId,
+        quantity
+    );
+};
+
+const getCart = async (userId) => {
+
+    let cart = await cartRepository.getCartId(userId)
+    if (!cart) {
+        cart = [];
+        return cart;
+    }
+    let cartItems = await cartRepository.getAllCartItem(cart.id);
+    return cartItems;
+}
+
+const updateItemQuantity = async (userId, productId, quantity) => {
+    let cart = await cartRepository.getCartId(userId);
+    if (!cart) {
+        throw createError(409, "Cart is empty, Add items to the cart");
+    }
+    let product = await productRepository.getProductById(productId);
+    if (!product) {
+        throw createError(409, "Invalid product")
+    }
+    let isPresentInCart = await cartRepository.getCartItem(cart.id, productId);
+    if (!isPresentInCart) {
+        throw createError(409, "Product not added in cart");
+    }
+
+    let item;
+    if (product.stock >= quantity && product.is_active) {
+
+
+        item = await cartRepository.updateItemQuantity(cart.id, productId, quantity);
+    }
+    else {
+        throw createError(409, "not enough stock /product is in active")
+    }
+    return item;
+
+}
+
+const removeItemfromCart = async (userId, productId) => {
+    let cart = await cartRepository.getCartId(userId);
+    if (!cart) {
+        throw createError(409, "cart is empty, Add item to the cart")
+    }
+    let deletedItem = await cartRepository.removeItemfromCart(cart.id, productId);
+    if (!deletedItem) {
+        throw createError(409, "Item not present in the cart")
+    }
+    return deletedItem;
+}
+const clearCart = async (userId) => {
+    let cart = await cartRepository.getCartId(userId);
+    if (!cart) {
+        throw createError(409, "cart is empty, Add item to the cart")
+    }
+    let clearedCart = await cartRepository.clearCart(cart.id);
+    return clearedCart;
+}
+module.exports = {
+    addItemToCart,
+    getCart,
+    updateItemQuantity,
+    removeItemfromCart,
+    clearCart
+}
+const { z } = require("zod");
+
+const cartItemSchema = z.strictObject({
+    productId: z.uuid("product id is required in body"),
+    quantity: z.number().int().positive()
+})
+const itemQuantirySchema = z.strictObject({
+
+    quantity: z.number().int().positive()
+})
+module.exports = {
+    cartItemSchema,
+    itemQuantirySchema
+}

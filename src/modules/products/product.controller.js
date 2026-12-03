@@ -1,12 +1,11 @@
-const {createProductSchema} = require("./product.validation");
-    
+const { createProductSchema, updateProductSchema, verifyUuid, verifyPageSize } = require("./product.validation");
+
 const service = require("./product.service.js");
 
 const createProduct = async (req, res, next) => {
-
     try {
 
-        let  data = createProductSchema.parse(req.body);
+        let data = createProductSchema.parse(req.body);
         let product = await service.createProduct(data);
         return res.status(201).json(
             {
@@ -22,8 +21,8 @@ const createProduct = async (req, res, next) => {
 
 const getProducts = async (req, res, next) => {
     try {
-        let { limit, offset } = req.query;
-        let result = await service.getProducts(Number(limit), Number(offset));
+        let { limit, offset } = verifyPageSize.parse(req.query)
+        let result = await service.getProducts((limit), (offset));
         res.status(200).json({
             success: true,
             ...result
@@ -37,13 +36,14 @@ const getProducts = async (req, res, next) => {
 
 }
 
-const getProductById = async (req, res, next)=>{
+const getProductById = async (req, res, next) => {
     try {
-        let {id} = req.params;
+        let { id } = req.params;
+        id = verifyUuid.parse(id)
         let product = await service.getProductById(id);
         res.status(200).json({
             success: true,
-            data:product
+            data: product
         })
     } catch (error) {
         next(error)
@@ -53,35 +53,40 @@ const getProductById = async (req, res, next)=>{
 
 const updateProduct = async (req, res, next) => {
     try {
-        let{ id} = req.params;
-        let result = await service.updateProduct(id,req.body);
-            res.status(200).json({
-                success:true,
-                data:result
-            })
+        let { id } = req.params;
+        id = verifyUuid.parse(id);
+        let data = updateProductSchema.parse(req.body);
+        let result = await service.updateProduct(id, data);
+        res.status(200).json({
+            success: true,
+            data: result
+        })
     } catch (error) {
         next(error);
     }
 }
 
-const deleteProduct = async (req,res,next)=>{
+const deleteProduct = async (req, res, next) => {
     try {
-    let {id }= req.params;        
-    let result = await service.deleteProduct(id);
+        let { id } = req.params;
+        id = verifyUuid.parse(id)
+        let result = await service.deleteProduct(id);
         res.status(200).json({
-            success:true,
-            data:result
+            success: true,
+            data: result
         })
-    } catch (error){
+    } catch (error) {
         next(error);
-        
+
     }
 }
 
-module.exports={getProducts,
-getProductById,
-updateProduct,
-deleteProduct,
-createProduct}
+module.exports = {
+    getProducts,
+    getProductById,
+    updateProduct,
+    deleteProduct,
+    createProduct
+}
 
 

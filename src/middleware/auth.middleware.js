@@ -1,6 +1,9 @@
 const createError = require("../errors/createError.js");
+const path = require("path");
 const jwt = require('jsonwebtoken');
-const {ACCESS_TOKEN_SECRET} =require("../config/env.js");
+// const {ACCESS_TOKEN_SECRET} =require("../config/env.js");
+
+require('dotenv').config({ path: path.resolve(__dirname, "../../.env") });
 
 const authCheck = (req, res, next) => {
     let tokenPres = req.get("Authorization");
@@ -22,7 +25,7 @@ const authCheck = (req, res, next) => {
             }
 
             try {
-                let decoded = jwt.verify(token, ACCESS_TOKEN_SECRET);
+                let decoded = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
                 req.user = {
                     id: decoded.sub,
                     role: decoded.role,
@@ -30,8 +33,8 @@ const authCheck = (req, res, next) => {
                 return next();
 
             } catch (error) {
-                if(error.name==="TokenExpiredError"){
-                    return next(createError(401,error.name));
+                if (error.name === "TokenExpiredError") {
+                    return next(createError(401, error.name));
                 }
 
                 return next(createError(401, error.message));
